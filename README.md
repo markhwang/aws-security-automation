@@ -8,7 +8,9 @@ This project demonstrates enterprise-grade security automation by automatically 
 
 ## 🏗️ Architecture
 
+```
 GuardDuty Finding → EventBridge → Lambda Function → Slack Alert + Automated Response
+```
 
 **Key Components:**
 - **GuardDuty**: Threat detection and security monitoring
@@ -79,3 +81,91 @@ aws cloudformation deploy \
   --template-file infrastructure/cloudformation_template.yaml \
   --stack-name security-automation \
   --capabilities CAPABILITY_IAM
+```
+
+### 2. Configure Lambda Function
+```bash
+# Package and deploy Lambda
+cd lambda/
+pip install -r requirements.txt -t .
+zip -r ../security-automation.zip .
+aws lambda update-function-code \
+  --function-name guardduty-handler \
+  --zip-file fileb://../security-automation.zip
+```
+
+### 3. Test with Sample Data
+```bash
+# Send test GuardDuty event
+aws events put-events \
+  --entries file://examples/sample_guardduty_events.json
+```
+
+## 🧪 Testing Strategy
+
+### Unit Tests
+- Lambda function logic validation
+- Event parsing and filtering
+- Error handling scenarios
+
+### Integration Tests
+- End-to-end workflow validation
+- External service integration
+- Performance under load
+
+### Security Tests
+- IAM permission verification
+- Data encryption validation
+- Threat model coverage
+
+## 📋 Use Cases
+
+### Enterprise Security Operations
+- **Fortune 500 security teams** managing thousands of AWS resources
+- **Multi-account environments** requiring centralized monitoring
+- **Compliance-heavy industries** needing audit trails
+
+### Real-World Scenarios
+- **Cryptocurrency mining detection** → Instance termination
+- **Data exfiltration attempts** → Network isolation
+- **Privilege escalation** → Account suspension + forensics
+
+## 🔧 Customization
+
+### Adding New Response Actions
+```python
+# Example: Custom response for specific threat types
+def handle_cryptocurrency_mining(finding):
+    instance_id = extract_instance_id(finding)
+    create_forensic_snapshot(instance_id)
+    terminate_instance(instance_id)
+    alert_finance_team(finding)
+```
+
+### Integration Examples
+- **JIRA ticket creation** for incident tracking
+- **ServiceNow integration** for enterprise workflows
+- **PagerDuty escalation** for critical findings
+
+## 📚 Documentation
+
+- [**Setup Guide**](docs/setup_guide.md) - Detailed deployment instructions
+- [**Testing Guide**](docs/testing_guide.md) - Validation and troubleshooting
+- [**Architecture Deep Dive**](docs/architecture.md) - Technical implementation details
+
+## 🤝 Contributing
+
+This project follows security-first development practices:
+- All code changes require security review
+- Infrastructure changes use GitOps workflows  
+- Sensitive data never committed to repository
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for detailed guidelines.
+
+## 📄 License
+
+Apache License 2.0 - See [LICENSE](LICENSE) for details
+
+---
+
+**Built with ❤️ for enterprise security teams who need reliable, scalable threat response automation.**
