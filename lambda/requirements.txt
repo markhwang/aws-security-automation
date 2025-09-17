@@ -1,0 +1,31 @@
+# AWS Security Automation - Lambda Dependencies
+# Version: 1.0
+# Date: September 2025
+
+# AWS SDK - Keep updated for latest security features
+boto3>=1.28.0,<2.0.0
+
+# HTTP requests for Slack webhooks and external APIs
+requests>=2.31.0,<3.0.0
+
+# JSON schema validation for event processing
+jsonschema>=4.19.0,<5.0.0
+
+# Date/time handling for forensic timestamps
+python-dateutil>=2.8.2,<3.0.0
+
+# For threat intelligence API integrations (optional)
+# Uncomment if implementing external threat intel
+# virustotal-api>=1.1.11,<2.0.0
+# pymisp>=2.4.170,<3.0.0
+
+# Development and testing dependencies (not included in Lambda package)
+# These are installed separately in CI/CD pipeline
+# pytest>=7.4.0
+# pytest-cov>=4.1.0
+# pytest-mock>=3.11.1
+# moto>=4.2.0
+# black>=23.7.0
+# pylint>=2.17.0
+# bandit>=1.7.5
+# safety>=2.3.5
