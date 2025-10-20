@@ -1,0 +1,102 @@
+{
+  "version": "0",
+  "id": "cd2d702e-ab31-411b-9344-793ce56b1bc7",
+  "detail-type": "GuardDuty Finding",
+  "source": "aws.guardduty",
+  "account": "123456789012",
+  "time": "2025-10-20T14:30:00Z",
+  "region": "us-east-1",
+  "resources": [],
+  "detail": {
+    "schemaVersion": "2.0",
+    "accountId": "123456789012",
+    "region": "us-east-1",
+    "partition": "aws",
+    "id": "abc123def456ghi789",
+    "arn": "arn:aws:guardduty:us-east-1:123456789012:detector/abc123/finding/abc123def456ghi789",
+    "type": "CryptoCurrency:EC2/BitcoinTool.B!DNS",
+    "resource": {
+      "resourceType": "Instance",
+      "instanceDetails": {
+        "instanceId": "i-0123456789abcdef0",
+        "instanceType": "t3.large",
+        "launchTime": "2025-10-15T10:30:00.000Z",
+        "platform": "Linux",
+        "productCodes": [],
+        "iamInstanceProfile": {
+          "arn": "arn:aws:iam::123456789012:instance-profile/WebServerRole",
+          "id": "AIPAI123456789EXAMPLE"
+        },
+        "networkInterfaces": [
+          {
+            "ipv6Addresses": [],
+            "networkInterfaceId": "eni-0123456789abcdef0",
+            "privateDnsName": "ip-172-31-50-100.ec2.internal",
+            "privateIpAddress": "172.31.50.100",
+            "privateIpAddresses": [
+              {
+                "privateDnsName": "ip-172-31-50-100.ec2.internal",
+                "privateIpAddress": "172.31.50.100"
+              }
+            ],
+            "subnetId": "subnet-0123456789abcdef0",
+            "vpcId": "vpc-0123456789abcdef0",
+            "securityGroups": [
+              {
+                "groupName": "web-servers",
+                "groupId": "sg-0123456789abcdef0"
+              }
+            ],
+            "publicDnsName": "ec2-54-123-45-67.compute-1.amazonaws.com",
+            "publicIp": "54.123.45.67"
+          }
+        ],
+        "tags": [
+          {
+            "key": "Name",
+            "value": "web-server-01"
+          },
+          {
+            "key": "Environment",
+            "value": "production"
+          },
+          {
+            "key": "AutomatedResponse",
+            "value": "Enabled"
+          }
+        ],
+        "instanceState": "running",
+        "availabilityZone": "us-east-1a",
+        "imageId": "ami-0123456789abcdef0",
+        "imageDescription": "Amazon Linux 2 AMI"
+      }
+    },
+    "service": {
+      "serviceName": "guardduty",
+      "detectorId": "abc123def456ghi789",
+      "action": {
+        "actionType": "DNS_REQUEST",
+        "dnsRequestAction": {
+          "domain": "mining.pool.example.com",
+          "protocol": "UDP",
+          "blocked": false
+        }
+      },
+      "resourceRole": "TARGET",
+      "additionalInfo": {
+        "threatListName": "ProofPoint",
+        "threatName": "Cryptocurrency Mining Pool",
+        "domain": "mining.pool.example.com"
+      },
+      "eventFirstSeen": "2025-10-20T14:15:00.000Z",
+      "eventLastSeen": "2025-10-20T14:30:00.000Z",
+      "archived": false,
+      "count": 147
+    },
+    "severity": 8.5,
+    "createdAt": "2025-10-20T14:15:00.000Z",
+    "updatedAt": "2025-10-20T14:30:00.000Z",
+    "title": "Bitcoin mining activity detected on EC2 instance",
+    "description": "EC2 instance i-0123456789abcdef0 is querying a domain name associated with Bitcoin-related activity. This indicates unauthorized cryptocurrency mining may be occurring on your infrastructure, resulting in increased compute costs."
+  }
+}

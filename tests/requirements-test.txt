@@ -1,0 +1,30 @@
+# Testing dependencies for AWS Security Automation
+# Use this file to install testing dependencies: pip install -r tests/requirements-test.txt
+
+# Core testing framework
+pytest>=7.4.0,<8.0.0
+pytest-cov>=4.1.0,<5.0.0              # Code coverage reporting
+pytest-mock>=3.12.0,<4.0.0             # Mock fixtures
+pytest-xdist>=3.5.0,<4.0.0            # Parallel test execution
+
+# AWS mocking and testing
+moto[all]>=4.2.0,<5.0.0               # Mock AWS services
+boto3-stubs[essential]>=1.28.0         # Type hints for boto3
+
+# Code quality and linting
+black>=23.12.0,<24.0.0                # Code formatting
+pylint>=3.0.0,<4.0.0                  # Code linting
+flake8>=6.1.0,<7.0.0                  # Style guide enforcement
+mypy>=1.7.0,<2.0.0                    # Static type checking
+
+# Security scanning
+bandit>=1.7.5,<2.0.0                  # Security issue detection
+safety>=2.3.5,<3.0.0                  # Dependency vulnerability scanning
+
+# Additional testing utilities
+faker>=20.1.0,<21.0.0                 # Generate fake test data
+freezegun>=1.4.0,<2.0.0               # Mock datetime for testing
+responses>=0.24.0,<1.0.0              # Mock HTTP requests
+
+# Production dependencies (from lambda/requirements.txt)
+-r ../lambda/requirements.txt

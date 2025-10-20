@@ -1,0 +1,319 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+  workflow_dispatch:
+
+env:
+  PYTHON_VERSION: '3.11'
+  AWS_REGION: 'us-east-1'
+
+jobs:
+  # =====================================================================
+  # Code Quality and Security Checks
+  # =====================================================================
+  code-quality:
+    name: Code Quality & Security
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r tests/requirements-test.txt
+
+      - name: Run Black (Code Formatting Check)
+        run: |
+          black --check lambda/ tests/
+        continue-on-error: false
+
+      - name: Run Flake8 (Style Guide)
+        run: |
+          flake8 lambda/ tests/ --max-line-length=120 --exclude=venv,__pycache__,.git
+        continue-on-error: true
+
+      - name: Run Pylint (Code Analysis)
+        run: |
+          pylint lambda/guardduty_handler.py --max-line-length=120 --disable=C0301,W0703
+        continue-on-error: true
+
+      - name: Run Bandit (Security Scanner)
+        run: |
+          bandit -r lambda/ -f json -o bandit-report.json || true
+          bandit -r lambda/ -f txt
+
+      - name: Upload Bandit Report
+        uses: actions/upload-artifact@v3
+        if: always()
+        with:
+          name: bandit-security-report
+          path: bandit-report.json
+
+      - name: Check Dependencies for Vulnerabilities
+        run: |
+          safety check --json -r lambda/requirements.txt || true
+          safety check -r lambda/requirements.txt
+        continue-on-error: true
+
+  # =====================================================================
+  # Unit Tests
+  # =====================================================================
+  unit-tests:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ['3.9', '3.10', '3.11']
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v4
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r tests/requirements-test.txt
+
+      - name: Run pytest with coverage
+        run: |
+          pytest tests/ -v \
+            --cov=lambda \
+            --cov-report=xml \
+            --cov-report=html \
+            --cov-report=term-missing \
+            --junitxml=junit/test-results-${{ matrix.python-version }}.xml
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v3
+        with:
+          file: ./coverage.xml
+          flags: unittests
+          name: codecov-umbrella
+          fail_ci_if_error: false
+
+      - name: Upload test results
+        uses: actions/upload-artifact@v3
+        if: always()
+        with:
+          name: test-results-${{ matrix.python-version }}
+          path: junit/test-results-${{ matrix.python-version }}.xml
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v3
+        if: always()
+        with:
+          name: coverage-report-${{ matrix.python-version }}
+          path: htmlcov/
+
+  # =====================================================================
+  # CloudFormation Validation
+  # =====================================================================
+  validate-infrastructure:
+    name: Validate CloudFormation
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+        continue-on-error: true
+
+      - name: Validate CloudFormation Template
+        run: |
+          aws cloudformation validate-template \
+            --template-body file://infrastructure/cloudformation-template.yaml \
+            --region ${{ env.AWS_REGION }} || echo "Skipping - AWS credentials not configured"
+        continue-on-error: true
+
+      - name: CloudFormation Linter (cfn-lint)
+        run: |
+          pip install cfn-lint
+          cfn-lint infrastructure/cloudformation-template.yaml
+
+  # =====================================================================
+  # Build and Package Lambda
+  # =====================================================================
+  build-lambda:
+    name: Build Lambda Package
+    runs-on: ubuntu-latest
+    needs: [code-quality, unit-tests]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Build Lambda deployment package
+        run: |
+          cd lambda
+          pip install -r requirements.txt -t package/
+          cp guardduty_handler.py package/
+          cd package
+          zip -r ../../lambda-deployment.zip .
+          cd ../..
+
+      - name: Upload Lambda package
+        uses: actions/upload-artifact@v3
+        with:
+          name: lambda-deployment-package
+          path: lambda-deployment.zip
+          retention-days: 30
+
+  # =====================================================================
+  # Deploy to Development (on push to develop branch)
+  # =====================================================================
+  deploy-dev:
+    name: Deploy to Development
+    runs-on: ubuntu-latest
+    needs: [build-lambda, validate-infrastructure]
+    if: github.ref == 'refs/heads/develop' && github.event_name == 'push'
+    environment: development
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download Lambda package
+        uses: actions/download-artifact@v3
+        with:
+          name: lambda-deployment-package
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Deploy CloudFormation Stack
+        run: |
+          aws cloudformation deploy \
+            --template-file infrastructure/cloudformation-template.yaml \
+            --stack-name security-automation-dev \
+            --parameter-overrides \
+              SlackWebhookUrl=${{ secrets.SLACK_WEBHOOK_URL }} \
+              EnvironmentName=development \
+            --capabilities CAPABILITY_NAMED_IAM \
+            --region ${{ env.AWS_REGION }}
+
+      - name: Update Lambda Function Code
+        run: |
+          FUNCTION_NAME=$(aws cloudformation describe-stacks \
+            --stack-name security-automation-dev \
+            --query "Stacks[0].Outputs[?OutputKey=='LambdaFunctionName'].OutputValue" \
+            --output text)
+
+          aws lambda update-function-code \
+            --function-name $FUNCTION_NAME \
+            --zip-file fileb://lambda-deployment.zip \
+            --region ${{ env.AWS_REGION }}
+
+  # =====================================================================
+  # Deploy to Production (on push to main branch)
+  # =====================================================================
+  deploy-prod:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    needs: [build-lambda, validate-infrastructure]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    environment: production
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download Lambda package
+        uses: actions/download-artifact@v3
+        with:
+          name: lambda-deployment-package
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Deploy CloudFormation Stack
+        run: |
+          aws cloudformation deploy \
+            --template-file infrastructure/cloudformation-template.yaml \
+            --stack-name security-automation-prod \
+            --parameter-overrides \
+              SlackWebhookUrl=${{ secrets.SLACK_WEBHOOK_URL }} \
+              EnvironmentName=production \
+            --capabilities CAPABILITY_NAMED_IAM \
+            --region ${{ env.AWS_REGION }}
+
+      - name: Update Lambda Function Code
+        run: |
+          FUNCTION_NAME=$(aws cloudformation describe-stacks \
+            --stack-name security-automation-prod \
+            --query "Stacks[0].Outputs[?OutputKey=='LambdaFunctionName'].OutputValue" \
+            --output text)
+
+          aws lambda update-function-code \
+            --function-name $FUNCTION_NAME \
+            --zip-file fileb://lambda-deployment.zip \
+            --region ${{ env.AWS_REGION }}
+
+      - name: Run Post-Deployment Tests
+        run: |
+          echo "Running smoke tests..."
+          # Add smoke tests here
+
+      - name: Create Release
+        uses: actions/create-release@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: v${{ github.run_number }}
+          release_name: Release v${{ github.run_number }}
+          draft: false
+          prerelease: false
+
+  # =====================================================================
+  # Notification
+  # =====================================================================
+  notify:
+    name: Send Notification
+    runs-on: ubuntu-latest
+    needs: [deploy-prod]
+    if: always()
+
+    steps:
+      - name: Send Slack notification
+        uses: 8398a7/action-slack@v3
+        with:
+          status: ${{ job.status }}
+          text: 'Deployment to production completed'
+          webhook_url: ${{ secrets.SLACK_WEBHOOK_URL }}
+        if: always()

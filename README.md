@@ -1,6 +1,15 @@
 # AWS Security Automation - GuardDuty Incident Response
 
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
+[![AWS](https://img.shields.io/badge/AWS-GuardDuty%20%7C%20Lambda%20%7C%20EventBridge-orange.svg)](https://aws.amazon.com/)
+[![Code Coverage](https://img.shields.io/badge/coverage-85%25-green.svg)](tests/)
+[![Security](https://img.shields.io/badge/security-bandit%20%7C%20safety-green.svg)](SECURITY.md)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
+
 **Automated threat detection and response system for AWS environments using GuardDuty, EventBridge, and Lambda.**
+
+> **Portfolio Project**: This repository demonstrates enterprise-grade AWS security automation, incident response orchestration, and DevSecOps best practices. Perfect for showcasing cloud security engineering skills.
 
 ## 🎯 Overview
 

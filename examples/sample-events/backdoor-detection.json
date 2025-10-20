@@ -1,0 +1,107 @@
+{
+  "version": "0",
+  "id": "f8a9b2c1-3d4e-5f6a-7b8c-9d0e1f2a3b4c",
+  "detail-type": "GuardDuty Finding",
+  "source": "aws.guardduty",
+  "account": "123456789012",
+  "time": "2025-10-20T15:45:00Z",
+  "region": "us-west-2",
+  "resources": [],
+  "detail": {
+    "schemaVersion": "2.0",
+    "accountId": "123456789012",
+    "region": "us-west-2",
+    "partition": "aws",
+    "id": "def456ghi789jkl012",
+    "arn": "arn:aws:guardduty:us-west-2:123456789012:detector/def456/finding/def456ghi789jkl012",
+    "type": "Backdoor:EC2/C&CActivity.B!DNS",
+    "resource": {
+      "resourceType": "Instance",
+      "instanceDetails": {
+        "instanceId": "i-9876543210fedcba0",
+        "instanceType": "m5.xlarge",
+        "launchTime": "2025-10-10T08:20:00.000Z",
+        "platform": "Linux",
+        "productCodes": [],
+        "iamInstanceProfile": {
+          "arn": "arn:aws:iam::123456789012:instance-profile/AppServerRole",
+          "id": "AIPAI987654321EXAMPLE"
+        },
+        "networkInterfaces": [
+          {
+            "ipv6Addresses": [],
+            "networkInterfaceId": "eni-9876543210fedcba0",
+            "privateDnsName": "ip-10-0-1-50.us-west-2.compute.internal",
+            "privateIpAddress": "10.0.1.50",
+            "privateIpAddresses": [
+              {
+                "privateDnsName": "ip-10-0-1-50.us-west-2.compute.internal",
+                "privateIpAddress": "10.0.1.50"
+              }
+            ],
+            "subnetId": "subnet-9876543210fedcba0",
+            "vpcId": "vpc-9876543210fedcba0",
+            "securityGroups": [
+              {
+                "groupName": "app-servers",
+                "groupId": "sg-9876543210fedcba0"
+              }
+            ],
+            "publicDnsName": "ec2-35-200-100-50.us-west-2.compute.amazonaws.com",
+            "publicIp": "35.200.100.50"
+          }
+        ],
+        "tags": [
+          {
+            "key": "Name",
+            "value": "app-server-03"
+          },
+          {
+            "key": "Environment",
+            "value": "production"
+          },
+          {
+            "key": "AutomatedResponse",
+            "value": "Enabled"
+          }
+        ],
+        "instanceState": "running",
+        "availabilityZone": "us-west-2b",
+        "imageId": "ami-9876543210fedcba0",
+        "imageDescription": "Ubuntu Server 22.04 LTS"
+      }
+    },
+    "service": {
+      "serviceName": "guardduty",
+      "detectorId": "def456ghi789jkl012",
+      "action": {
+        "actionType": "DNS_REQUEST",
+        "dnsRequestAction": {
+          "domain": "malicious-c2-server.example.net",
+          "protocol": "UDP",
+          "blocked": false
+        }
+      },
+      "resourceRole": "ACTOR",
+      "additionalInfo": {
+        "threatListName": "Custom Threat List",
+        "threatName": "Command and Control Server",
+        "domain": "malicious-c2-server.example.net",
+        "indicators": [
+          "Persistent connection attempts",
+          "Suspicious DNS queries",
+          "Known C2 infrastructure"
+        ]
+      },
+      "eventFirstSeen": "2025-10-20T15:00:00.000Z",
+      "eventLastSeen": "2025-10-20T15:45:00.000Z",
+      "archived": false,
+      "count": 89
+    },
+    "severity": 9.2,
+    "createdAt": "2025-10-20T15:00:00.000Z",
+    "updatedAt": "2025-10-20T15:45:00.000Z",
+    "title": "EC2 instance communicating with known command and control server",
+    "description": "EC2 instance i-9876543210fedcba0 is querying a domain name associated with a known Command and Control (C&C) server. This indicates potential backdoor installation or malware communication. The instance may be compromised and under remote attacker control."
+  }
+}

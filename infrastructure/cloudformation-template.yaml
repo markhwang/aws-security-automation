@@ -1,0 +1,399 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'AWS Security Automation - GuardDuty Incident Response System'
+
+Parameters:
+  SlackWebhookUrl:
+    Type: String
+    Description: 'Slack webhook URL for security notifications'
+    NoEcho: true
+
+  EnvironmentName:
+    Type: String
+    Default: 'production'
+    AllowedValues:
+      - production
+      - staging
+      - development
+    Description: 'Environment name for resource tagging'
+
+  LambdaTimeout:
+    Type: Number
+    Default: 60
+    MinValue: 30
+    MaxValue: 300
+    Description: 'Lambda function timeout in seconds'
+
+  HighSeverityThreshold:
+    Type: Number
+    Default: 7.0
+    MinValue: 1.0
+    MaxValue: 10.0
+    Description: 'Severity threshold for automated responses (1-10)'
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label:
+          default: 'Notification Configuration'
+        Parameters:
+          - SlackWebhookUrl
+      - Label:
+          default: 'Environment Configuration'
+        Parameters:
+          - EnvironmentName
+          - LambdaTimeout
+          - HighSeverityThreshold
+
+Resources:
+  # =====================================================================
+  # S3 Bucket for Forensic Evidence
+  # =====================================================================
+  ForensicsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub 'security-forensics-${AWS::AccountId}-${AWS::Region}'
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: TransitionToGlacier
+            Status: Enabled
+            Transitions:
+              - TransitionInDays: 90
+                StorageClass: GLACIER
+            ExpirationInDays: 2555  # 7 years for compliance
+      Tags:
+        - Key: Name
+          Value: Security Forensics Evidence
+        - Key: Environment
+          Value: !Ref EnvironmentName
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: Purpose
+          Value: Forensic Analysis
+
+  ForensicsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ForensicsBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt ForensicsBucket.Arn
+              - !Sub '${ForensicsBucket.Arn}/*'
+            Condition:
+              Bool:
+                aws:SecureTransport: false
+          - Sid: AllowLambdaWrite
+            Effect: Allow
+            Principal:
+              AWS: !GetAtt LambdaExecutionRole.Arn
+            Action:
+              - 's3:PutObject'
+              - 's3:PutObjectAcl'
+            Resource: !Sub '${ForensicsBucket.Arn}/*'
+
+  # =====================================================================
+  # Quarantine Security Group (blocks all traffic)
+  # =====================================================================
+  QuarantineSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: !Sub 'quarantine-sg-${EnvironmentName}'
+      GroupDescription: 'Security group for quarantined instances - blocks all traffic'
+      VpcId: !Ref VPCId
+      Tags:
+        - Key: Name
+          Value: Quarantine Security Group
+        - Key: Environment
+          Value: !Ref EnvironmentName
+        - Key: Purpose
+          Value: Security Isolation
+
+  # Note: No ingress/egress rules = deny all traffic
+
+  # =====================================================================
+  # IAM Role for Lambda Function
+  # =====================================================================
+  LambdaExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub 'GuardDutyResponseLambdaRole-${AWS::Region}'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: 'sts:AssumeRole'
+      ManagedPolicyArns:
+        - 'arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole'
+      Policies:
+        - PolicyName: GuardDutyResponsePolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              # EC2 Permissions for Incident Response
+              - Effect: Allow
+                Action:
+                  - 'ec2:DescribeInstances'
+                  - 'ec2:DescribeVolumes'
+                  - 'ec2:DescribeSnapshots'
+                  - 'ec2:DescribeSecurityGroups'
+                Resource: '*'
+
+              - Effect: Allow
+                Action:
+                  - 'ec2:CreateSnapshot'
+                  - 'ec2:CreateTags'
+                  - 'ec2:ModifyInstanceAttribute'
+                  - 'ec2:StopInstances'
+                  - 'ec2:TerminateInstances'
+                Resource:
+                  - !Sub 'arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:instance/*'
+                  - !Sub 'arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:volume/*'
+                  - !Sub 'arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:snapshot/*'
+                  - !Sub 'arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:security-group/*'
+                Condition:
+                  StringEquals:
+                    'ec2:ResourceTag/AutomatedResponse': 'Enabled'
+
+              # CloudWatch Logs
+              - Effect: Allow
+                Action:
+                  - 'logs:CreateLogGroup'
+                  - 'logs:CreateLogStream'
+                  - 'logs:PutLogEvents'
+                Resource: !Sub 'arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/*'
+
+              # S3 Forensics Bucket
+              - Effect: Allow
+                Action:
+                  - 's3:PutObject'
+                  - 's3:PutObjectAcl'
+                Resource: !Sub '${ForensicsBucket.Arn}/*'
+
+              # GuardDuty (read-only)
+              - Effect: Allow
+                Action:
+                  - 'guardduty:GetFindings'
+                  - 'guardduty:ListFindings'
+                Resource: '*'
+      Tags:
+        - Key: Name
+          Value: GuardDuty Response Lambda Role
+        - Key: Environment
+          Value: !Ref EnvironmentName
+
+  # =====================================================================
+  # Lambda Function
+  # =====================================================================
+  GuardDutyResponseFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub 'guardduty-incident-response-${EnvironmentName}'
+      Description: 'Automated incident response for GuardDuty security findings'
+      Runtime: python3.11
+      Handler: guardduty_handler.lambda_handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: !Ref LambdaTimeout
+      MemorySize: 256
+      Environment:
+        Variables:
+          SLACK_WEBHOOK_URL: !Ref SlackWebhookUrl
+          QUARANTINE_SG_ID: !Ref QuarantineSecurityGroup
+          FORENSICS_BUCKET: !Ref ForensicsBucket
+          ENVIRONMENT: !Ref EnvironmentName
+          HIGH_SEVERITY_THRESHOLD: !Ref HighSeverityThreshold
+      Code:
+        ZipFile: |
+          # Placeholder - Deploy actual code using deployment script
+          def lambda_handler(event, context):
+              return {'statusCode': 200, 'body': 'Deploy code using deployment script'}
+      Tags:
+        - Key: Name
+          Value: GuardDuty Incident Response
+        - Key: Environment
+          Value: !Ref EnvironmentName
+        - Key: ManagedBy
+          Value: CloudFormation
+
+  GuardDutyResponseFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${GuardDutyResponseFunction}'
+      RetentionInDays: 30
+
+  # =====================================================================
+  # EventBridge Rule for GuardDuty Findings
+  # =====================================================================
+  GuardDutyEventRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: !Sub 'guardduty-findings-${EnvironmentName}'
+      Description: 'Route GuardDuty findings to Lambda for automated response'
+      State: ENABLED
+      EventPattern:
+        source:
+          - aws.guardduty
+        detail-type:
+          - GuardDuty Finding
+        detail:
+          severity:
+            - numeric:
+                - '>='
+                - !Ref HighSeverityThreshold
+      Targets:
+        - Arn: !GetAtt GuardDutyResponseFunction.Arn
+          Id: GuardDutyResponseLambda
+          RetryPolicy:
+            MaximumRetryAttempts: 2
+            MaximumEventAge: 3600
+
+  LambdaInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref GuardDutyResponseFunction
+      Action: 'lambda:InvokeFunction'
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt GuardDutyEventRule.Arn
+
+  # =====================================================================
+  # CloudWatch Alarms for Monitoring
+  # =====================================================================
+  LambdaErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub 'guardduty-lambda-errors-${EnvironmentName}'
+      AlarmDescription: 'Alert when Lambda function has errors'
+      MetricName: Errors
+      Namespace: AWS/Lambda
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanThreshold
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref GuardDutyResponseFunction
+      TreatMissingData: notBreaching
+
+  LambdaThrottleAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub 'guardduty-lambda-throttles-${EnvironmentName}'
+      AlarmDescription: 'Alert when Lambda function is throttled'
+      MetricName: Throttles
+      Namespace: AWS/Lambda
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 10
+      ComparisonOperator: GreaterThanThreshold
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref GuardDutyResponseFunction
+      TreatMissingData: notBreaching
+
+  # =====================================================================
+  # SNS Topic for Alerts (optional - for integration with other systems)
+  # =====================================================================
+  SecurityAlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub 'security-alerts-${EnvironmentName}'
+      DisplayName: 'AWS Security Automation Alerts'
+      KmsMasterKeyId: alias/aws/sns
+      Tags:
+        - Key: Name
+          Value: Security Alert Topic
+        - Key: Environment
+          Value: !Ref EnvironmentName
+
+  SecurityAlertTopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics:
+        - !Ref SecurityAlertTopic
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action:
+              - 'SNS:Publish'
+            Resource: !Ref SecurityAlertTopic
+            Condition:
+              StringEquals:
+                'AWS:SourceAccount': !Ref AWS::AccountId
+
+# =====================================================================
+# Outputs
+# =====================================================================
+Outputs:
+  LambdaFunctionArn:
+    Description: 'ARN of the GuardDuty response Lambda function'
+    Value: !GetAtt GuardDutyResponseFunction.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-LambdaArn'
+
+  LambdaFunctionName:
+    Description: 'Name of the Lambda function'
+    Value: !Ref GuardDutyResponseFunction
+    Export:
+      Name: !Sub '${AWS::StackName}-LambdaName'
+
+  ForensicsBucketName:
+    Description: 'S3 bucket for forensic evidence storage'
+    Value: !Ref ForensicsBucket
+    Export:
+      Name: !Sub '${AWS::StackName}-ForensicsBucket'
+
+  QuarantineSecurityGroupId:
+    Description: 'Security group ID for quarantined instances'
+    Value: !Ref QuarantineSecurityGroup
+    Export:
+      Name: !Sub '${AWS::StackName}-QuarantineSG'
+
+  EventBridgeRuleArn:
+    Description: 'EventBridge rule ARN for GuardDuty findings'
+    Value: !GetAtt GuardDutyEventRule.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-EventRuleArn'
+
+  SecurityAlertTopicArn:
+    Description: 'SNS topic ARN for security alerts'
+    Value: !Ref SecurityAlertTopic
+    Export:
+      Name: !Sub '${AWS::StackName}-AlertTopicArn'
+
+  LambdaRoleArn:
+    Description: 'IAM role ARN for Lambda function'
+    Value: !GetAtt LambdaExecutionRole.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-LambdaRoleArn'
+
+  DeploymentCommand:
+    Description: 'Command to deploy this stack'
+    Value: !Sub |
+      aws cloudformation deploy \
+        --template-file infrastructure/cloudformation-template.yaml \
+        --stack-name security-automation \
+        --parameter-overrides SlackWebhookUrl=${SlackWebhookUrl} \
+        --capabilities CAPABILITY_NAMED_IAM \
+        --region ${AWS::Region}

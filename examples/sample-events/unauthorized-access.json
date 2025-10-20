@@ -1,0 +1,98 @@
+{
+  "version": "0",
+  "id": "a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d",
+  "detail-type": "GuardDuty Finding",
+  "source": "aws.guardduty",
+  "account": "123456789012",
+  "time": "2025-10-20T16:20:00Z",
+  "region": "eu-west-1",
+  "resources": [],
+  "detail": {
+    "schemaVersion": "2.0",
+    "accountId": "123456789012",
+    "region": "eu-west-1",
+    "partition": "aws",
+    "id": "ghi789jkl012mno345",
+    "arn": "arn:aws:guardduty:eu-west-1:123456789012:detector/ghi789/finding/ghi789jkl012mno345",
+    "type": "UnauthorizedAccess:IAMUser/InstanceCredentialExfiltration.OutsideAWS",
+    "resource": {
+      "accessKeyDetails": {
+        "accessKeyId": "AKIAIOSFODNN7EXAMPLE",
+        "principalId": "AIDACKCEVSQ6C2EXAMPLE",
+        "userType": "IAMUser",
+        "userName": "database-admin"
+      }
+    },
+    "service": {
+      "serviceName": "guardduty",
+      "detectorId": "ghi789jkl012mno345",
+      "action": {
+        "actionType": "AWS_API_CALL",
+        "awsApiCallAction": {
+          "api": "DescribeInstances",
+          "serviceName": "ec2.amazonaws.com",
+          "callerType": "Remote IP",
+          "remoteIpDetails": {
+            "ipAddressV4": "198.51.100.42",
+            "organization": {
+              "asn": "12345",
+              "asnOrg": "Example ISP",
+              "isp": "Example ISP",
+              "org": "Example Organization"
+            },
+            "country": {
+              "countryName": "Russia"
+            },
+            "city": {
+              "cityName": "Moscow"
+            },
+            "geoLocation": {
+              "lat": 55.7558,
+              "lon": 37.6173
+            }
+          },
+          "domainDetails": {},
+          "affectedResources": {
+            "AWS::EC2::Instance": "i-0a1b2c3d4e5f6g7h8"
+          }
+        }
+      },
+      "resourceRole": "TARGET",
+      "additionalInfo": {
+        "recentApiCalls": [
+          {
+            "api": "DescribeInstances",
+            "count": 45
+          },
+          {
+            "api": "DescribeSecurityGroups",
+            "count": 23
+          },
+          {
+            "api": "DescribeVolumes",
+            "count": 18
+          }
+        ],
+        "sample": true,
+        "unusual": true,
+        "unusualProtocol": "TOR"
+      },
+      "eventFirstSeen": "2025-10-20T16:00:00.000Z",
+      "eventLastSeen": "2025-10-20T16:20:00.000Z",
+      "archived": false,
+      "count": 86,
+      "userDetails": {
+        "type": "IAMUser",
+        "principalId": "AIDACKCEVSQ6C2EXAMPLE",
+        "arn": "arn:aws:iam::123456789012:user/database-admin",
+        "accountId": "123456789012",
+        "userName": "database-admin"
+      }
+    },
+    "severity": 7.8,
+    "createdAt": "2025-10-20T16:00:00.000Z",
+    "updatedAt": "2025-10-20T16:20:00.000Z",
+    "title": "IAM credentials being used from an unusual location",
+    "description": "IAM credentials for user 'database-admin' are being used to make AWS API calls from an IP address located outside of AWS and outside your typical access patterns. The API calls originated from Russia via a TOR exit node, which is highly suspicious. This may indicate credential compromise or unauthorized access."
+  }
+}
